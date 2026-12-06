@@ -1,5 +1,7 @@
 // Pit wall section of the live timing page. The views themselves are in views.js (shared with /tv).
 // app.js calls PW.render() after every render.
+// Pit lane time, entry to exit: 4 min plus a little, since a stop is never exactly 4:00.
+const PIT_LANE_MS = (4 * 60 + 2) * 1000;
 (() => {
   const PW = (window.PW = {});
   const st = {
@@ -12,7 +14,18 @@
     gapAdj: localGet('lt.gapAdj') !== '0',
     tlWin: localGet('lt.tlWin') || 'sofar',
     slots: new Map(),
+    pitMs: parsePitTime(localGet('lt.pitTime')) || PIT_LANE_MS,
+    pexLap: null,
   };
+
+  // "4:02", "3:45" or "4" (minutes) -> ms; null if it can't be read.
+  function parsePitTime(v) {
+    const t = String(v || '').trim();
+    let mm = t.match(/^(\d+):(\d{1,2})$/);
+    if (mm) return (+mm[1] * 60 + +mm[2]) * 1000;
+    mm = t.match(/^\d+(\.\d+)?$/);
+    return mm ? Math.round(+t * 60000) : null;
+  }
 
   // The server's clock, so "now" on the ring matches the crossing times from Speedhive.
   function clockNow() {
@@ -63,6 +76,7 @@
 
     PV.kpis($('#pwKpis'), m);
     PV.rivals($('#pwRivals'), m);
+    PV.pitExit($('#pwPitExit'), m, { pitMs: st.pitMs, selLap: st.pexLap });
     PV.ring($('#pwRing'), m, { size: 360, key: 'pitwall', clock: clockNow });
     $('#pwNeighbours').innerHTML = PV.neighbours(m);
     PV.gapChart($('#pwGapChart'), m, { win: st.gapWin, adj: st.gapAdj });
@@ -97,6 +111,18 @@
   $('#pwGapAdj').addEventListener('change', (e) => { st.gapAdj = e.target.checked; localSet('lt.gapAdj', st.gapAdj ? '1' : '0'); PW.render(); });
   $('#pwTlWin').value = st.tlWin;
   $('#pwTlWin').addEventListener('change', (e) => { st.tlWin = e.target.value; localSet('lt.tlWin', st.tlWin); PW.render(); });
+  const pt = $('#pwPitTime');
+  pt.value = PV.mmss(st.pitMs);
+  pt.addEventListener('change', () => {
+    const v = parsePitTime(pt.value);
+    if (v && v >= 30000 && v <= 20 * 60000) { st.pitMs = v; localSet('lt.pitTime', PV.mmss(v)); }
+    pt.value = PV.mmss(st.pitMs);
+    PW.render();
+  });
+  $('#pwPitExit').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-lap]'); if (!tr) return;
+    st.pexLap = +tr.dataset.lap; PW.render();
+  });
   $('#pwRivals').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-no]'); if (!tr) return;
     app.drawerNo = tr.dataset.no; renderDrawer();

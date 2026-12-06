@@ -482,6 +482,128 @@ const PV = (() => {
     if (st.sub.textContent !== sub) st.sub.textContent = sub;
   }
 
+  // ---------- pit exit planner ----------
+  // "If we come in at the end of lap N, who do we rejoin next to?" We leave the track at the pit entry
+  // (just before the line), spend pitMs in the pit lane, and rejoin at the pit exit (just after the line).
+  // Every other kart is projected forward at its average clean lap. A kart in the pits now is assumed to
+  // rejoin after a typical stop. Stops other teams make in the meantime can't be known.
+  const EXIT = PIT_TO + 0.02 - 1; // fraction of the lap where the pit lane rejoins the track
+  function kartAt(k, t, m) {
+    const pace = k.ringPace;
+    if (!k.lastT || !pace) return null;
+    let dist; // laps completed, as a decimal
+    if (inPits(k)) {
+      const out = k.lastT + m.R.pitLoss + EXIT * pace; // a typical stop, out at the exit
+      if (t < out) return { inPits: true };
+      dist = k.c.lapCount + EXIT + (t - out) / pace;
+    } else dist = k.c.lapCount + (t - k.lastT) / pace;
+    return { dist, f: dist - Math.floor(dist) };
+  }
+
+  function pitExitOptions(m, pitMs, count = 6) {
+    const U = m.U;
+    if (!U || !U.lastT || !U.ringPace || inPits(U)) return [];
+    const pace = U.ringPace, fu = (m.now - U.lastT) / pace;
+    const first = fu < PIT_FROM ? 0 : 1; // already past the pit entry on this lap: the next one
+    const opts = [];
+    for (let j = first; j < first + count; j++) {
+      const tIn = U.lastT + (j + PIT_FROM) * pace, tOut = tIn + pitMs;
+      const ourDist = U.c.lapCount + j + 1 + EXIT; // we cross the line in the pit lane
+      const near = [], stillIn = [];
+      for (const k of m.K) {
+        if (k === U) continue;
+        const p = kartAt(k, tOut, m);
+        if (!p) continue;
+        if (p.inPits) { stillIn.push(k); continue; }
+        let rel = p.f - EXIT; rel -= Math.round(rel);
+        const secs = rel * pace;
+        const laps = Math.round(p.dist - ourDist - rel);
+        near.push({ k, secs, laps });
+      }
+      near.sort((a, b) => a.secs - b.secs);
+      const ahead = near.filter((x) => x.secs > 0)[0] || null;
+      const behind = near.filter((x) => x.secs <= 0).slice(-1)[0] || null;
+      const space = Math.min(ahead ? ahead.secs : 99e3, behind ? -behind.secs : 99e3);
+      opts.push({ lap: U.c.lapCount + 1 + j, tIn, tOut, near, ahead, behind, stillIn, space });
+    }
+    const best = opts.reduce((a, b) => (!a || b.space > a.space ? b : a), null);
+    if (best) best.best = true;
+    return opts;
+  }
+
+  function relWord(x) {
+    if (x.laps === 0) return 'same lap, racing';
+    return x.laps > 0 ? `${x.laps} lap${x.laps > 1 ? 's' : ''} up on us` : `${-x.laps} lap${x.laps < -1 ? 's' : ''} down`;
+  }
+
+  // Frozen ring at the moment we rejoin: our ghost at the pit exit (top), everyone else where they'll be.
+  function exitRingSVG(m, o, size = 340) {
+    const cx = size / 2, cy = size / 2, r = size / 2 - 46, rp = r - 24;
+    const ang = (f) => ((f - EXIT) * 360 - 90) * Math.PI / 180;
+    const P = (f, rad) => [cx + rad * Math.cos(ang(f)), cy + rad * Math.sin(ang(f))];
+    const [ax, ay] = P(PIT_FROM, rp), [bx, by] = P(PIT_TO, rp), [ex, ey] = P(PIT_FROM - 0.02, r), [fx, fy] = P(PIT_TO + 0.02, r);
+    const [s1x, s1y] = P(0, rp - 8), [s2x, s2y] = P(0, r + 10), [tx, ty] = P(0.99, rp - 22);
+    let svg = `<svg viewBox="0 0 ${size} ${size}" class="ring" role="img" aria-label="Where every kart will be when we rejoin from the pits">
+      <circle cx="${cx}" cy="${cy}" r="${r}" class="track"/>
+      <path d="M${ex},${ey}L${ax},${ay}A${rp},${rp} 0 0 1 ${bx},${by}L${fx},${fy}" class="pitlane"/>
+      <line x1="${s1x}" y1="${s1y}" x2="${s2x}" y2="${s2y}" class="sfline"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="sflabel">S/F</text>`;
+    const placed = [];
+    const items = o.near.map((x) => ({ ...x, important: m.color(x.k.no) != null || Math.abs(x.secs) <= 10000 }))
+      .sort((a, b) => a.important - b.important);
+    for (const x of items) {
+      const [px, py] = P(EXIT + x.secs / m.U.ringPace, r);
+      const col = m.color(x.k.no) || 'var(--ring-other)';
+      svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${x.important ? 7 : 5}" fill="${col}" stroke="var(--surface)" stroke-width="2"><title>${esc(`#${x.k.no} ${x.k.c.team} · ${x.secs > 0 ? '+' : '−'}${secs(Math.abs(x.secs), 1)} s · ${relWord(x)}`)}</title></circle>`;
+    }
+    // our ghost at the exit
+    const [ux, uy] = P(EXIT, r);
+    svg += `<circle cx="${ux}" cy="${uy}" r="11" class="ghost"/><text x="${ux}" y="${uy - 18}" text-anchor="middle" class="ringlabel us">US OUT</text>`;
+    placed.push({ x: ux, y: uy - 18 });
+    for (const x of [...items].reverse()) {
+      if (!x.important) continue;
+      const a = ang(EXIT + x.secs / m.U.ringPace);
+      let lx = cx + (r + 24) * Math.cos(a), ly = cy + (r + 24) * Math.sin(a);
+      for (const j of [0, 1, -1, 2, -2, 3, -3]) {
+        const tx2 = lx - Math.sin(a) * j * 16, ty2 = ly + Math.cos(a) * j * 16;
+        if (!placed.some((p) => Math.abs(p.x - tx2) < 30 && Math.abs(p.y - ty2) < 15)) { lx = tx2; ly = ty2; break; }
+      }
+      placed.push({ x: lx, y: ly });
+      const c = Math.cos(a);
+      svg += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle'}" class="ringlabel">#${esc(x.k.no)}</text>`;
+    }
+    svg += `<text x="${cx}" y="${cy - 6}" text-anchor="middle" class="ringcenter">Out at ${clockOf(o.tOut)}</text>
+      <text x="${cx}" y="${cy + 14}" text-anchor="middle" class="ringsub">in at end of lap ${o.lap}</text>`;
+    return svg + '</svg>';
+  }
+
+  // opts: { pitMs (pit lane time, entry to exit), selLap (the option shown on the ring) }
+  function pitExit(el, m, opts = {}) {
+    const U = m.U;
+    if (!U) { el.innerHTML = '<p class="muted pad">Pick our kart first.</p>'; return; }
+    if (inPits(U)) { el.innerHTML = `<p class="muted pad">We are in the pits now (about ${mmss(U.where.since)}). The planner returns once we are back on track.</p>`; return; }
+    const list = pitExitOptions(m, opts.pitMs || 242000);
+    if (!list.length) { el.innerHTML = '<p class="muted pad">Needs a few laps of our pace first.</p>'; return; }
+    const sel = list.find((o) => o.lap === opts.selLap) || list[0];
+    const who = (x) => {
+      if (!x || Math.abs(x.secs) > 15000) return '<span class="muted">clear for 15 s+</span>';
+      const hot = x.laps === 0 || m.color(x.k.no) != null;
+      return `${chip(m.color(x.k.no))}<b>${secs(Math.abs(x.secs), 1)} s</b> <span class="kart">${esc(x.k.no)}</span> <span class="${hot ? 'hot' : 'muted'}">${relWord(x)}</span>`;
+    };
+    const rows = list.map((o) => `<tr data-lap="${o.lap}" class="${o === sel ? 'sel' : ''}">
+      <td class="l"><b>End of lap ${o.lap}</b> <span class="muted">in ${clockOf(o.tIn)}</span>${o.best ? ' <span class="tag good">most space</span>' : ''}</td>
+      <td class="n">${clockOf(o.tOut)}</td><td class="l">${who(o.behind)}</td><td class="l">${who(o.ahead)}</td>
+      <td class="n">${o.space >= 99e3 ? '–' : secs(o.space, 1) + ' s'}</td></tr>`).join('');
+    const close = sel.near.filter((x) => Math.abs(x.secs) <= 10000).sort((a, b) => b.secs - a.secs);
+    el.innerHTML = `<div class="pex">
+      <div class="pex-ring">${exitRingSVG(m, sel)}</div>
+      <div class="pex-side">
+        <table class="pex-table"><thead><tr><th class="l">If we come in at</th><th class="n">Out at</th><th class="l" title="Nearest kart just behind us at the pit exit">Just behind us</th><th class="l" title="Nearest kart just ahead of us at the pit exit">Just ahead of us</th><th class="n" title="Smaller of the two gaps">Space</th></tr></thead><tbody>${rows}</tbody></table>
+        <h3 class="sub">Within 10 s of the exit when we rejoin (end of lap ${sel.lap})</h3>
+        ${close.length ? `<table class="nb">${close.map((x) => `<tr><td class="n">${x.secs > 0 ? '+' : '−'}${secs(Math.abs(x.secs), 1)} s</td><td class="l">${chip(m.color(x.k.no))}<span class="kart">${esc(x.k.no)}</span> ${esc(x.k.c.team)}</td><td class="l muted">${posTxt(x.k.c)}</td><td class="l ${x.laps === 0 ? 'hot' : 'muted'}">${x.secs > 0 ? 'ahead' : 'behind'} · ${relWord(x)}</td></tr>`).join('')}</table>` : '<p class="muted">Nobody within 10 s: clear track.</p>'}
+        ${sel.stillIn.length ? `<p class="muted">Probably still in the pits then: ${sel.stillIn.map((k) => '#' + esc(k.no)).join(', ')}.</p>` : ''}
+      </div></div>`;
+  }
+
   function neighbours(m) {
     const { U } = m;
     const pitList = m.K.filter(inPits).sort((a, b) => b.where.since - a.where.since);
@@ -760,5 +882,5 @@ const PV = (() => {
     ring(el.querySelector('.tv-ring'), m, { size: 240, compact: true, key: 'tv-overview', clock });
   }
 
-  return { build, fitText, kpis, rivals, ring, neighbours, gapChart, alerts, timeline, drivers, conditions, stat, statView, overview, clockOf, raceTime, dur, mmss, inPits };
+  return { build, fitText, kpis, rivals, ring, neighbours, pitExit, gapChart, alerts, timeline, drivers, conditions, stat, statView, overview, clockOf, raceTime, dur, mmss, inPits };
 })();

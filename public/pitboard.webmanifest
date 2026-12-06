@@ -1,0 +1,10 @@
+{
+  "name": "Pit board",
+  "short_name": "Pit board",
+  "start_url": "/tv",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "icons": [{ "src": "/pitboard.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

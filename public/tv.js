@@ -1,20 +1,23 @@
-// TV page (/tv): a digital pit board on a tablet or screen the manager shows to the driver.
-// Overview, or one number filling the screen.
-// URL parameters (kept in the address bar so each board can be bookmarked):
+// Pit board (/tv): big numbers on a tablet the manager shows to the driver.
+// Made for touch: tap the screen to show or hide the tab dock, swipe left / right to change board,
+// settings (kart, session, theme) live behind the ⚙ button so the boards keep the whole screen.
+// URL parameters (optional; the last choices are also remembered on the tablet):
 //   view    overview | position | lastlap | pace | ahead | behind | stint | race | track
 //   kart    our kart number (default: the one set in Race strategy)
 //   session Speedhive session id (default: the one last opened on the live timing page)
 //   theme   day | night | auto (auto = night from 18:00 to 06:00)
-// Keys: 1–9 pick a view, ← → previous / next, N day / night, F full screen. Swipe left / right on a tablet.
+// Keyboard (laptop): 1–9 pick a board, ← → previous / next, N day / night, F full screen, Space shows the dock.
 (() => {
   const VIEWS = [
-    ['overview', 'Overview'], ['position', 'Position'], ['lastlap', 'Last lap'], ['pace', 'Pace'], ['ahead', 'Gap ahead'],
-    ['behind', 'Gap behind'], ['stint', 'Stint'], ['race', 'Race time'], ['track', 'On track'],
+    ['overview', 'Overview', 'Overview'], ['position', 'Position', 'Pos'], ['lastlap', 'Last lap', 'Lap'], ['pace', 'Pace', 'Pace'],
+    ['ahead', 'Gap ahead', 'Ahead'], ['behind', 'Gap behind', 'Behind'], ['stint', 'Stint', 'Stint'], ['race', 'Race time', 'Race'],
+    ['track', 'On track', 'Track'],
   ];
-  const TITLES = Object.fromEntries(VIEWS);
+  const TITLES = Object.fromEntries(VIEWS.map(([v, t]) => [v, t]));
+  const DOCK_MS = 8000; // the dock hides itself after this long untouched
   const q = new URLSearchParams(location.search);
   const st = {
-    view: TITLES[q.get('view')] ? q.get('view') : 'overview',
+    view: TITLES[q.get('view')] ? q.get('view') : (TITLES[localGet('tv.view')] ? localGet('tv.view') : 'overview'),
     our: q.get('kart') || localGet('lt.ourKart') || null,
     id: q.get('session') || localGet('lt.session') || null,
     theme: ['day', 'night', 'auto'].includes(q.get('theme')) ? q.get('theme') : localGet('tv.theme') || 'auto',
@@ -25,9 +28,8 @@
   async function loadSessions() {
     st.sessions = await api('/api/sessions').catch(() => []);
     if (!st.sessions.find((s) => s.id === st.id)) st.id = (st.sessions.find((s) => s.status === 'live') || st.sessions[0])?.id || null;
-    const sel = $('#tvSession');
-    sel.hidden = st.sessions.length < 2;
-    sel.innerHTML = st.sessions.map((s) => `<option value="${esc(s.id)}"${s.id === st.id ? ' selected' : ''}>${esc(s.meta?.title || s.id)}</option>`).join('');
+    $('#tvSessionRow').hidden = st.sessions.length < 2;
+    $('#tvSession').innerHTML = st.sessions.map((s) => `<option value="${esc(s.id)}"${s.id === st.id ? ' selected' : ''}>${esc(s.meta?.title || s.id)}</option>`).join('');
     await loadData(true);
   }
   async function loadData(force) {
@@ -63,6 +65,7 @@
     const h = new Date().getHours();
     const night = st.theme === 'night' || (st.theme === 'auto' && (h >= 18 || h < 6));
     document.documentElement.dataset.theme = night ? 'night' : 'light';
+    document.querySelector('meta[name="theme-color"]').content = night ? '#050505' : '#f4f4f2';
     document.querySelectorAll('#tvTheme button').forEach((b) => b.classList.toggle('active', b.dataset.theme === st.theme));
   }
 
@@ -75,10 +78,27 @@
     document.title = `${TITLES[st.view]} · Pit board`;
   }
 
+  // ---------- dock (tab bar) ----------
+  // Built once: the buttons are never replaced under a finger, so every tap lands.
+  $('#tvViews').innerHTML = VIEWS.map(([v, t, short]) => `<button type="button" class="dock-btn" data-view="${v}" aria-label="${t}">${short}</button>`).join('');
+  function markTab() { document.querySelectorAll('#tvViews button').forEach((b) => b.classList.toggle('active', b.dataset.view === st.view)); }
+  let dockTimer;
+  function showDock(on) {
+    document.body.classList.toggle('dock-open', on);
+    clearTimeout(dockTimer);
+    if (on && $('#tvSheet').hidden) dockTimer = setTimeout(() => showDock(false), DOCK_MS);
+  }
+  let toastTimer;
+  function toast(text) {
+    const t = $('#tvToast');
+    t.textContent = text; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1200);
+  }
+
   // ---------- render ----------
   function render() {
     applyTheme();
-    $('#tvViews').innerHTML = VIEWS.map(([v, t], i) => `<button type="button" data-view="${v}" class="${v === st.view ? 'active' : ''}" title="Key ${i + 1}">${t}</button>`).join('');
+    markTab();
     syncUrl();
     const main = $('#tvMain');
     if (!st.data || !st.model) {
@@ -94,6 +114,10 @@
 
     const m = PV.build({ data: st.data, model: st.model, our: st.our, strategy: st.strategy, now: clockNow(), slots: st.slots });
     main.className = `tv-main v-${st.view}`;
+    if (!st.our) {
+      main.innerHTML = `<div class="tv-empty">Pick our kart: tap ⚙ in the bar at the bottom.</div>`;
+      return;
+    }
     if (st.view === 'overview') PV.overview(main, m, clockNow);
     else if (st.view === 'track') {
       main.innerHTML = `<div class="sf"><div class="sf-label"><span>On track</span></div><div class="sf-value"></div></div>`;
@@ -109,45 +133,68 @@
   setInterval(applyTheme, 60000);
 
   // ---------- controls ----------
-  function setView(v) { st.view = v; render(); }
-  function move(d) { const i = VIEWS.findIndex(([v]) => v === st.view); setView(VIEWS[(i + d + VIEWS.length) % VIEWS.length][0]); }
-  $('#tvViews').addEventListener('click', (e) => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); });
+  function setView(v, announce) {
+    if (v === st.view) return;
+    st.view = v; localSet('tv.view', v);
+    render();
+    if (announce) { const i = VIEWS.findIndex(([x]) => x === v); toast(`${TITLES[v]}  ·  ${i + 1}/${VIEWS.length}`); }
+  }
+  function move(d) { const i = VIEWS.findIndex(([v]) => v === st.view); setView(VIEWS[(i + d + VIEWS.length) % VIEWS.length][0], true); }
+
+  $('#tvViews').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-view]'); if (!b) return;
+    setView(b.dataset.view); showDock(true);
+  });
+  $('#tvDock').addEventListener('pointerdown', () => showDock(true)); // keep it up while being used
+
+  // On the board itself: a tap shows or hides the dock, a sideways swipe changes board.
+  let down = null;
+  const main = $('#tvMain');
+  main.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+  main.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y, quick = Date.now() - down.t < 600;
+    down = null;
+    if (e.target.closest('a, select, button')) return;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) move(dx < 0 ? 1 : -1);
+    else if (Math.abs(dx) < 15 && Math.abs(dy) < 15 && quick) showDock(!document.body.classList.contains('dock-open'));
+  });
+  main.addEventListener('pointercancel', () => { down = null; });
+
+  // settings sheet
+  const openSheet = (on) => { $('#tvSheet').hidden = !on; showDock(!on ? false : true); };
+  $('#tvGear').addEventListener('click', () => openSheet(true));
+  $('#tvSheetClose').addEventListener('click', () => openSheet(false));
+  $('#tvSheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) openSheet(false); });
   $('#tvKart').addEventListener('change', (e) => { st.our = e.target.value || null; localSet('lt.ourKart', st.our || ''); render(); });
   $('#tvSession').addEventListener('change', (e) => { st.id = e.target.value; localSet('lt.session', st.id); st.data = null; loadData(true); });
   $('#tvTheme').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-theme]'); if (!b) return;
     st.theme = b.dataset.theme; localSet('tv.theme', st.theme); render();
   });
-  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
-  $('#tvFull').addEventListener('click', toggleFull);
+  const canFull = !!document.documentElement.requestFullscreen;
+  $('#tvFull').hidden = !canFull; // iPad Safari: Add to Home Screen instead (see the tip on the sheet)
+  const toggleFull = () => canFull && (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  $('#tvFull').addEventListener('click', () => { toggleFull(); openSheet(false); });
+
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select')) return;
-    if (/^[1-9]$/.test(e.key) && VIEWS[+e.key - 1]) setView(VIEWS[+e.key - 1][0]);
+    if (/^[1-9]$/.test(e.key) && VIEWS[+e.key - 1]) setView(VIEWS[+e.key - 1][0], true);
     else if (e.key === 'ArrowRight') move(1);
     else if (e.key === 'ArrowLeft') move(-1);
+    else if (e.key === ' ') { e.preventDefault(); showDock(!document.body.classList.contains('dock-open')); }
+    else if (e.key === 'Escape') openSheet(false);
     else if (e.key === 'n' || e.key === 'N') {
       st.theme = document.documentElement.dataset.theme === 'night' ? 'day' : 'night'; localSet('tv.theme', st.theme); render();
     } else if (e.key === 'f' || e.key === 'F') toggleFull();
   });
-  // Swipe left / right on the screen to change view.
-  let touch = null;
-  $('#tvMain').addEventListener('touchstart', (e) => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
-  $('#tvMain').addEventListener('touchend', (e) => {
-    if (!touch) return;
-    const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
-    touch = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) move(dx < 0 ? 1 : -1);
-  });
-  // The control bar hides after a few seconds, so the view has the whole screen.
-  let idle;
-  const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 4000); };
-  ['mousemove', 'keydown', 'touchstart'].forEach((ev) => addEventListener(ev, wake, { passive: true }));
-  wake();
+
   let rt;
   addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
   document.addEventListener('fullscreenchange', () => setTimeout(render, 150));
 
   applyTheme();
+  showDock(true); // shown on first open so it's clear where the boards are
   loadSessions().then(connectStream);
   loadStrategy();
   setInterval(() => loadData(), 5000); // safety net if the event stream drops

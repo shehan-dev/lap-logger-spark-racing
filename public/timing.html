@@ -78,6 +78,18 @@
         <div class="table-wrap" id="pwRivals"></div>
       </section>
 
+      <section class="card">
+        <div class="card-head">
+          <h2>Pit exit planner</h2>
+          <div class="chart-controls">
+            <label class="check" for="pwPitTime">Pit lane time, entry to exit</label>
+            <input id="pwPitTime" class="pittime" value="4:02" inputmode="numeric" aria-label="Pit lane time in minutes and seconds">
+          </div>
+        </div>
+        <p class="muted chart-note">Where we rejoin if we come in at the end of this lap or one of the next ones. Click a row to see it on the ring. Every kart is projected at its average lap, so allow ±1–2 s, and stops other teams make in the meantime can't be known.</p>
+        <div id="pwPitExit"></div>
+      </section>
+
       <div class="pw-row">
         <section class="card">
           <div class="card-head">

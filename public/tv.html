@@ -2,26 +2,42 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pit board">
+<meta name="theme-color" content="#050505">
+<link rel="manifest" href="pitboard.webmanifest">
 <title>Pit board</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="tvp">
-<header id="tvBar" class="tv-bar">
-  <span class="brand">Pit board</span>
-  <nav id="tvViews" class="view-tabs" aria-label="View"></nav>
-  <span class="spacer"></span>
-  <label class="our-pick">Kart <select id="tvKart"></select></label>
-  <select id="tvSession" class="btn small" hidden aria-label="Session"></select>
-  <div class="seg" id="tvTheme" role="group" aria-label="Theme">
-    <button type="button" class="btn small" data-theme="day" title="Bright, for daylight">Day</button>
-    <button type="button" class="btn small" data-theme="night" title="Dim and warm, for the dark (key N)">Night</button>
-    <button type="button" class="btn small" data-theme="auto" title="Night from 18:00 to 06:00">Auto</button>
-  </div>
-  <button type="button" class="btn small" id="tvFull" title="Full screen (key F)">⛶ Full screen</button>
-  <a class="btn small ghost" href="/timing.html">← Pit wall</a>
-</header>
 <main id="tvMain" class="tv-main"><div class="tv-empty">Loading…</div></main>
+
+<!-- Tap the screen to show or hide. Swipe left / right to change board. -->
+<nav id="tvDock" class="tv-dock" aria-label="Boards">
+  <div id="tvViews" class="dock-tabs"></div>
+  <button type="button" class="dock-btn dock-gear" id="tvGear" aria-label="Settings">⚙</button>
+</nav>
+<div id="tvToast" class="tv-toast" aria-live="polite"></div>
+
+<div id="tvSheet" class="tv-sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-label="Pit board settings">
+    <div class="sheet-head"><b>Pit board settings</b><button type="button" class="dock-btn" id="tvSheetClose" aria-label="Close">✕</button></div>
+    <label class="sheet-row">Our kart <select id="tvKart"></select></label>
+    <label class="sheet-row" id="tvSessionRow" hidden>Session <select id="tvSession"></select></label>
+    <div class="sheet-row">Theme
+      <div class="sheet-seg" id="tvTheme" role="group" aria-label="Theme">
+        <button type="button" data-theme="day">Day</button>
+        <button type="button" data-theme="night">Night</button>
+        <button type="button" data-theme="auto">Auto</button>
+      </div>
+    </div>
+    <div class="sheet-row"><button type="button" class="sheet-btn" id="tvFull">Full screen</button><a class="sheet-btn" href="/timing.html">Pit wall</a></div>
+    <p class="sheet-tip">On an iPad, use Share → Add to Home Screen and open the board from there to get the whole screen. Set the tablet's Auto-Lock to Never so it stays on.</p>
+  </div>
+</div>
 <div id="tooltip" class="tooltip" hidden></div>
 <script src="core.js"></script>
 <script src="views.js"></script>

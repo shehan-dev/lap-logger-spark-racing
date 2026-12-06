@@ -50,6 +50,12 @@ Pick **Our kart** at the top (it defaults to the kart number set in Race strateg
   pit-adjusted gap, the road gap (and how many more or fewer stops they have made), their pace against ours
   over the last 10 / 30 / 60 minutes (▲ = we are quicker), when one team catches the other at that pace,
   and the gap over the last hour.
+- **Pit exit planner**: if we come in at the end of this lap or one of the next five, when we rejoin and who
+  we rejoin next to: the nearest kart just behind and just ahead of us at the pit exit, how much space that leaves
+  (the best lap is marked *most space*), and whether each one is racing us on the same lap or is lapped traffic.
+  Click a row to see that moment on a frozen ring, with our ghost at the pit exit. The pit lane time (entry to
+  exit, default **4:02**) can be changed on the card and is remembered. Every kart is projected at its average
+  lap, so allow ±1–2 s, and stops other teams make in the meantime can't be known.
 - **On track now**: every kart moving round the lap at its average clean lap time from its last crossing,
   animated smoothly, with us at the top. When a real crossing comes in, the dot eases to the corrected spot. The pit lane is drawn crossing the start/finish line (exit after the line), so a pitting kart
   crosses the line in the pit lane and its stop falls in the next lap. Once that lap is 25% overdue the
@@ -82,8 +88,13 @@ A big-number board for a tablet or screen the manager shows to the driver. Open 
   Pit and other long laps keep their minutes (`5:45`) so they can't be mistaken for a quick lap. Gaps also show
   tenths (`17.0`, or `1:02` over a minute).
 - **Day**, **Night** (dim, warm and low-glare for the dark) or **Auto** (night from 18:00 to 06:00).
-- Swipe left / right on a tablet, or keys **1–9**, **← →**; **N** day / night, **F** full screen.
-  The control bar hides after 4 seconds; tap or move the mouse to bring it back.
+- Made for a tablet: **tap the screen** to show or hide the tab bar at the bottom (big buttons, hides itself after
+  8 seconds), **swipe left / right** to change board (a short label shows which board and its number), and tap
+  **⚙** for our kart, the session, the theme and full screen. No zooming, text selecting or pull-to-refresh by mistake.
+  On a laptop: keys **1–9**, **← →**, **Space** shows the bar, **N** day / night, **F** full screen.
+- On an iPad, use Share → **Add to Home Screen** and open the board from there: it then fills the whole screen
+  (Safari has no full screen button). Set the tablet's Auto-Lock to Never so it stays on. The tablet remembers the
+  last board, kart and theme.
 - The address bar keeps the choice, so each board can be bookmarked, e.g. `/tv?view=lastlap&kart=12&theme=night`.
   Parameters: `view` (`overview`, `position`, `lastlap`, `pace`, `ahead`, `behind`, `stint`, `race`, `track`), `kart`,
   `session`, `theme` (`day`, `night`, `auto`).

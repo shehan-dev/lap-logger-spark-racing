@@ -333,16 +333,56 @@ h3.sub { font-size: 13px; color: var(--text-2); margin: 12px 0 4px; }
   --shadow: none;
 }
 
-body.tvp { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
-.tv-bar {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: 0 4px 18px rgba(0,0,0,.18);
-  transition: opacity .3s, transform .3s;
+body.tvp {
+  height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
+  /* a board, not a web page: no double-tap zoom, text selection, pull-to-refresh or tap flash */
+  touch-action: manipulation; -webkit-user-select: none; user-select: none; overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
 }
-.tv-bar .view-tabs { margin: 0; flex-wrap: wrap; }
-.tv-bar .spacer { flex: 1; }
-body.idle .tv-bar { opacity: 0; transform: translateY(-100%); pointer-events: none; }
-body.idle { cursor: none; }
+.tvp .tv-main { padding: max(2vh, env(safe-area-inset-top)) max(2.4vw, env(safe-area-inset-right)) max(2vh, env(safe-area-inset-bottom)) max(2.4vw, env(safe-area-inset-left)); }
+
+/* bottom dock: tap the board to show or hide it */
+.tv-dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; gap: 6px; align-items: stretch;
+  padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 24px rgba(0,0,0,.25);
+  transform: translateY(110%); transition: transform .2s ease;
+}
+body.dock-open .tv-dock { transform: none; }
+.dock-tabs { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.dock-btn {
+  min-height: 64px; min-width: 56px; padding: 0 6px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-2); color: var(--text-2); font: inherit; font-size: clamp(14px, 1.6vw, 19px); font-weight: 700;
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dock-btn:active { transform: scale(.97); }
+.dock-btn.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+.dock-gear { flex: 0 0 64px; font-size: 26px; }
+.tv-toast {
+  position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 31;
+  padding: 10px 20px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border);
+  font-size: clamp(16px, 2.2vw, 26px); font-weight: 700; opacity: 0; transition: opacity .25s; pointer-events: none;
+}
+.tv-toast.show { opacity: 1; }
+
+/* settings sheet */
+.tv-sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-card {
+  width: min(560px, 100%); background: var(--surface); color: var(--text); border-radius: 20px 20px 0 0;
+  padding: 18px 20px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 14px; border: 1px solid var(--border);
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
+.sheet-head .dock-btn { min-height: 48px; min-width: 48px; flex: none; }
+.sheet-row { display: grid; gap: 8px; font-size: 15px; font-weight: 700; color: var(--text-2); }
+.sheet-row:has(.sheet-btn) { grid-auto-flow: column; grid-auto-columns: 1fr; }
+.sheet-row select { height: 52px; font: inherit; font-size: 18px; font-weight: 600; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 0 12px; }
+.sheet-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.sheet-seg button, .sheet-btn {
+  height: 52px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text);
+  font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; text-decoration: none;
+}
+.sheet-seg button.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+.sheet-tip { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .tv-main { flex: 1; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 2vh 2.4vw; overflow: hidden; position: relative; }
 .tv-empty { margin: 20vh auto; font-size: 22px; text-align: center; color: var(--text-2); }
 .tv-empty a { color: var(--text); }
@@ -399,3 +439,25 @@ body.idle { cursor: none; }
 @media (max-width: 760px) {
   .tv-mid, .tv-bottom { grid-template-columns: 1fr; }
 }
+
+/* pit exit planner */
+.pex { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.pex-ring .ring { width: 100%; height: auto; }
+.ring .ghost { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-dasharray: 4 3; }
+.pex-table { width: 100%; border-collapse: collapse; }
+.pex-table th, .pex-table td { padding: 7px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; text-align: right; font-size: 13.5px; }
+.pex-table th { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.pex-table .l { text-align: left; }
+.pex-table tbody tr { cursor: pointer; }
+.pex-table tbody tr:hover { background: var(--surface-2); }
+.pex-table tr.sel td { background: var(--surface-2); }
+.pex-table tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--text); }
+.pex-table .chip { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 6px; border: 1.5px solid var(--border); vertical-align: -1px; }
+.pex-table .hot { color: var(--warn); font-weight: 600; }
+.pex .nb td { padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; font-size: 13px; }
+.pex .nb td.n { text-align: right; font-weight: 700; }
+.pex .nb .chip { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 6px; border: 1.5px solid var(--border); vertical-align: -1px; }
+.pex .nb .hot { color: var(--warn); font-weight: 600; }
+.tag.good { color: var(--good); border-color: currentColor; background: transparent; }
+input.pittime { width: 64px; height: 28px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; text-align: center; }
+@media (max-width: 900px) { .pex { grid-template-columns: 1fr; } }
