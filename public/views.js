@@ -699,6 +699,21 @@ const PV = (() => {
         return { label: 'Stint time', detail: o.driver ? esc(o.driver) : '', value: mmss(o.onStint),
           sub: left >= 0 ? `${dur(left)} left of ${dur(o.maxStint)}` : `<span class="warn">${dur(-left)} over the ${dur(o.maxStint)} max</span>`, tone: left < 10 * 60000 ? 'warn' : '' };
       }
+      case 'pace': {
+        // Our average over our last 5 clean laps against the quickest kart's over its last 5.
+        const field = m.K.filter((k) => k.c.last5).sort((a, b) => a.c.last5 - b.c.last5);
+        const best = field[0], mine = c.last5;
+        if (!best || !mine) return { label: 'vs best pace', detail: '', value: '–', sub: 'Needs 5 clean laps' };
+        const rank = field.indexOf(U) + 1, of = field.length;
+        const nth = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : Math.min(n % 10, 4) % 4] || 'th');
+        if (best === U) {
+          const next = field[1];
+          return { label: 'vs best pace', detail: '', value: 'BEST', tone: 'good',
+            sub: `Quickest on track · our avg ${shortLap(mine, U)}${next ? ` · next #${esc(next.no)} +${((next.c.last5 - mine) / 1000).toFixed(2)}` : ''}` };
+        }
+        return { label: 'vs best pace', detail: '', value: '+' + ((mine - best.c.last5) / 1000).toFixed(2),
+          sub: `#${esc(best.no)} avg ${shortLap(best.c.last5, best)} · ours ${shortLap(mine, U)} · ${nth(rank)} of ${of}` };
+      }
       case 'race':
         return { label: 'Race time', detail: '', value: raceTime(m.now, m.R), sub: `${dur(Math.max(0, m.R.end - m.now))} to go` };
     }

@@ -73,16 +73,19 @@ A big-number board for a tablet or screen the manager shows to the driver. Open 
 - **Overview**: position, race time, gap to the teams just ahead and behind on net (and whether we are gaining),
   last lap, stint time and the latest alert, with a small ring.
 - One number filling the screen, under a big banner naming it so the driver knows what they are reading:
-  **Position**, **Last lap**, **Gap ahead**, **Gap behind**, **Stint time**, **Race time**, plus **On track**
+  **Position**, **Last lap**, **Pace**, **Gap ahead**, **Gap behind**, **Stint time**, **Race time**, plus **On track**
   (the ring on its own). Details such as the rival's kart number go on the line under the number.
+- **Pace** ("vs best pace"): how many seconds a lap our average is off the quickest kart's, both over each kart's last
+  5 clean laps (pit and slow laps left out), e.g. `+0.24`, with who is quickest and where we rank. Shows `BEST` in
+  green when we are the quickest, with the gap back to the next kart.
 - Lap times show seconds and tenths only, truncated like a timing screen: 1:10.855 shows as `10.8`, 1:01.32 as `01.3`.
   Pit and other long laps keep their minutes (`5:45`) so they can't be mistaken for a quick lap. Gaps also show
   tenths (`17.0`, or `1:02` over a minute).
 - **Day**, **Night** (dim, warm and low-glare for the dark) or **Auto** (night from 18:00 to 06:00).
-- Swipe left / right on a tablet, or keys **1–8**, **← →**; **N** day / night, **F** full screen.
+- Swipe left / right on a tablet, or keys **1–9**, **← →**; **N** day / night, **F** full screen.
   The control bar hides after 4 seconds; tap or move the mouse to bring it back.
 - The address bar keeps the choice, so each board can be bookmarked, e.g. `/tv?view=lastlap&kart=12&theme=night`.
-  Parameters: `view` (`overview`, `position`, `lastlap`, `ahead`, `behind`, `stint`, `race`, `track`), `kart`,
+  Parameters: `view` (`overview`, `position`, `lastlap`, `pace`, `ahead`, `behind`, `stint`, `race`, `track`), `kart`,
   `session`, `theme` (`day`, `night`, `auto`).
 
 **Pit-adjusted** gaps and the **Net** column charge each extra stop at the field's median time lost per stop

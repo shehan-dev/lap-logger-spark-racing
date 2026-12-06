@@ -1,14 +1,14 @@
 // TV page (/tv): a digital pit board on a tablet or screen the manager shows to the driver.
 // Overview, or one number filling the screen.
 // URL parameters (kept in the address bar so each board can be bookmarked):
-//   view    overview | position | lastlap | ahead | behind | stint | race | track
+//   view    overview | position | lastlap | pace | ahead | behind | stint | race | track
 //   kart    our kart number (default: the one set in Race strategy)
 //   session Speedhive session id (default: the one last opened on the live timing page)
 //   theme   day | night | auto (auto = night from 18:00 to 06:00)
-// Keys: 1–8 pick a view, ← → previous / next, N day / night, F full screen. Swipe left / right on a tablet.
+// Keys: 1–9 pick a view, ← → previous / next, N day / night, F full screen. Swipe left / right on a tablet.
 (() => {
   const VIEWS = [
-    ['overview', 'Overview'], ['position', 'Position'], ['lastlap', 'Last lap'], ['ahead', 'Gap ahead'],
+    ['overview', 'Overview'], ['position', 'Position'], ['lastlap', 'Last lap'], ['pace', 'Pace'], ['ahead', 'Gap ahead'],
     ['behind', 'Gap behind'], ['stint', 'Stint'], ['race', 'Race time'], ['track', 'On track'],
   ];
   const TITLES = Object.fromEntries(VIEWS);
