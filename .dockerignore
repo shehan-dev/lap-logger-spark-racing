@@ -1,0 +1,11 @@
+node_modules
+data
+.git
+.vscode
+.idea
+.env
+.env.*
+*.log
+Claude outputs
+test-results
+playwright-report

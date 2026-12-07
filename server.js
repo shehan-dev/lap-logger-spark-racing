@@ -6,9 +6,11 @@ const path = require('path');
 const { chromium } = require('playwright');
 const { Tracker, sessionIdFromUrl } = require('./src/tracker');
 const autopilot = require('./src/autopilot');
+const auth = require('./src/auth');
 
 const PORT = +process.env.PORT || 3000;
-const DATA_DIR = path.join(__dirname, 'data');
+// On Railway, point this at the attached volume so race data survives redeploys.
+const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const STRATEGY_DIR = path.join(DATA_DIR, 'strategy'); // a folder, so loadSaved() never mistakes it for a session
 const STRATEGY_FILE = path.join(STRATEGY_DIR, 'state.json');
@@ -49,6 +51,8 @@ function runAutopilot() {
   }
 }
 setInterval(runAutopilot, 5000);
+// Keep live-update streams from being closed as idle by hosting proxies (Railway, tunnels).
+setInterval(() => { for (const res of sseClients) res.write(': ping\n\n'); }, 25000);
 
 function loadSaved() {
   for (const f of fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.json'))) {
@@ -98,6 +102,9 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x');
   const parts = u.pathname.split('/').filter(Boolean);
+
+  if (u.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+  if (await auth.handle(req, res, u)) return; // login page, or not signed in
 
   if (parts[0] !== 'api') {
     const page = { '/': 'strategy.html', '/timing': 'timing.html', '/tv': 'tv.html' }[u.pathname];
@@ -194,6 +201,11 @@ async function handle(req, res) {
 }
 
 (async () => {
+  if (process.env.RAILWAY_ENVIRONMENT && !auth.enabled) {
+    console.error('APP_PASSWORD is not set. Add it in Railway -> Variables so the app is not open to everyone on the internet.');
+    process.exit(1);
+  }
+  if (!auth.enabled) console.log('No APP_PASSWORD set: anyone who can reach this address can use the app.');
   browser = await chromium.launch();
   const server = http.createServer((req, res) => handle(req, res).catch((e) => json(res, 500, { error: e.message })));
   server.on('error', async (e) => {
