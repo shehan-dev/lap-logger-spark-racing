@@ -211,6 +211,7 @@ function totalsFrom(segs){const t={};S.drivers.forEach(d=>t[d.id]={drive:0,stint
 
 /* ---------- Persistence (this app's server, browser fallback) ---------- */
 let syncState='connecting',lastRev=null,saveTimer=null,pendingRemote=false;
+function toLogin(){location.href='/login?next='+encodeURIComponent(location.pathname+location.search);}
 function save(){
   try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}
   clearTimeout(saveTimer);
@@ -218,6 +219,7 @@ function save(){
     const rev=uid();lastRev=rev;
     try{
       const r=await fetch('/api/strategy',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:S,rev})});
+      if(r.status===401){toLogin();return;}
       if(!r.ok)throw new Error(r.statusText);
       syncState='shared';
     }catch(e){syncState='error';saveTimer=setTimeout(save,3000);}
@@ -229,7 +231,9 @@ const undoStack=[];
 function pushUndo(){undoStack.push(JSON.stringify(S.race));if(undoStack.length>30)undoStack.shift();}
 async function pullStrategy(){
   try{
-    const d=await (await fetch('/api/strategy',{cache:'no-store'})).json();
+    const r=await fetch('/api/strategy',{cache:'no-store'});
+    if(r.status===401){toLogin();return;} // never treat "signed out" as "no plan yet" and overwrite the server
+    const d=await r.json();
     if(d&&d.state){
       if(d.rev!==lastRev){
         lastRev=d.rev;const sh=S.cfg.sh,no=S.cfg.teamNo;S=normalize(d.state);

@@ -10,6 +10,9 @@
   "license": "ISC",
   "description": "Log every lap of a Speedhive live timing session and view a lap-by-lap dashboard",
   "dependencies": {
-    "playwright": "^1.48.2"
+    "playwright": "1.48.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -113,3 +113,24 @@ If a poll is missed and a kart jumps two laps, the skipped lap is worked out fro
 - **Export CSV** downloads every logged lap.
 - Pit / slow laps are laps over 125% of that team's median lap. They split a team's laps into stints and can be hidden from the chart.
 - If the page stops updating for 90 s mid-race, it is reloaded. After the chequered flag plus 3 quiet minutes, logging stops.
+
+## Deploy on Railway
+
+The repo is ready to deploy as is: `Dockerfile` (Playwright's image, Chromium included) and `railway.json`
+(one instance, health check on `/healthz`, restart if it stops).
+
+1. Push this repo to GitHub. In Railway: **New Project → Deploy from GitHub repo** and pick it.
+2. **Variables**: add `APP_PASSWORD` (the team password). The app refuses to start on Railway without it.
+   Optionally add `TZ`, e.g. `TZ=Asia/Colombo`, so server logs use local time.
+3. **Volume**: right-click the service → **Attach volume**, mount path `/data`. Without it, every redeploy
+   wipes the laps, the plan and the race log.
+4. **Settings → Networking → Generate Domain** to get the `https://….up.railway.app` link.
+5. Open the link and sign in with the password. Each device stays signed in for 180 days.
+   Changing `APP_PASSWORD` signs everyone out. `/logout` signs out the current device.
+
+Give the service at least 1 GB of memory (Chromium). A redeploy restarts the app; sessions that were
+logging resume by themselves. Avoid redeploying mid-race anyway: laps during the restart (about a minute)
+are not captured.
+
+Locally nothing changes: with no `APP_PASSWORD` there is no sign-in. Set it to try the sign-in page
+(`$env:APP_PASSWORD="test"; npm start` in PowerShell). `DATA_DIR` moves the data folder.
