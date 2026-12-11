@@ -2,7 +2,7 @@
 // Made for touch: tap the screen to show or hide the tab dock, swipe left / right to change board,
 // settings (kart, session, theme) live behind the ⚙ button so the boards keep the whole screen.
 // URL parameters (optional; the last choices are also remembered on the tablet):
-//   view    overview | position | lastlap | pace | ahead | behind | stint | race | track
+//   view    overview | position | lastlap | pace | ahead | behind | stint | race | pitexit
 //   kart    our kart number (default: the one set in Race strategy)
 //   session Speedhive session id (default: the one last opened on the live timing page)
 //   theme   day | night | auto (auto = night from 18:00 to 06:00)
@@ -11,7 +11,7 @@
   const VIEWS = [
     ['overview', 'Overview', 'Overview'], ['position', 'Position', 'Pos'], ['lastlap', 'Last lap', 'Lap'], ['pace', 'Pace', 'Pace'],
     ['ahead', 'Gap ahead', 'Ahead'], ['behind', 'Gap behind', 'Behind'], ['stint', 'Stint', 'Stint'], ['race', 'Race time', 'Race'],
-    ['track', 'On track', 'Track'],
+    ['pitexit', 'Pit exit', 'Exit'],
   ];
   const TITLES = Object.fromEntries(VIEWS.map(([v, t]) => [v, t]));
   const DOCK_MS = 8000; // the dock hides itself after this long untouched
@@ -50,6 +50,8 @@
     const es = new EventSource('/api/stream');
     es.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === st.id && (!st.data || m.version !== st.data.version)) loadData(); };
     es.addEventListener('strategy', loadStrategy);
+    es.addEventListener('pitexit', loadPitExit);
+    es.onopen = loadPitExit; // catch up on a countdown started while we were disconnected
     es.onerror = () => { es.close(); setTimeout(connectStream, 3000); };
   }
   // The server's clock, so positions line up with Speedhive's crossing times.
@@ -95,12 +97,144 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1200);
   }
 
+  // ---------- pit exit countdown ----------
+  // The manager starts it (1, 2 or 3 minutes) and shows the board to the driver:
+  // plain countdown, the whole screen orange from 10 s, green from 3 s, then white at zero
+  // until someone taps Reset.
+  const PX_ORANGE_MS = 10000, PX_GREEN_MS = 3000;
+  const PX_DONE_MAX_MS = 10 * 60000; // safety net: a forgotten white screen clears itself after this
+  const px = {
+    timer: null,     // { id, endsAt (this tablet's clock), durationMs, local: started here, synced }
+    offset: 0,       // server clock minus this tablet's clock
+    prevView: null,  // board to return to when a countdown started elsewhere ends
+    confirmUntil: 0, // Cancel needs a second tap before this time
+    wake: null,
+  };
+  const pxRemaining = () => (px.timer ? px.timer.endsAt - Date.now() : null);
+  function pxPhase() {
+    const r = pxRemaining();
+    if (r == null) return 'idle';
+    return r > PX_ORANGE_MS ? 'count' : r > PX_GREEN_MS ? 'ready' : r > 0 ? 'go' : 'done';
+  }
+  function pxSet(timer) {
+    const was = px.timer;
+    px.timer = timer;
+    px.confirmUntil = 0;
+    if (timer && (!was || was.id !== timer.id) && st.view !== 'pitexit') { px.prevView = st.view; setView('pitexit'); }
+    if (!timer && px.prevView) { const v = px.prevView; px.prevView = null; if (st.view === 'pitexit') setView(v); }
+    keepAwake(!!timer);
+    render();
+  }
+  async function pxStart(min) {
+    const id = Math.random().toString(36).slice(2, 10);
+    const durationMs = min * 60000;
+    px.prevView = null; // started on this board: stay here afterwards
+    pxSet({ id, endsAt: Date.now() + durationMs, durationMs, local: true, synced: false });
+    try {
+      const t0 = Date.now();
+      const r = await api('/api/pitexit', { method: 'PUT', body: JSON.stringify({ id, durationMs }) });
+      px.offset = r.now - (t0 + Date.now()) / 2;
+      if (px.timer && px.timer.id === id) { px.timer.synced = true; render(); }
+    } catch { /* no connection: the countdown still runs on this tablet */ }
+  }
+  function pxCancel() {
+    const id = px.timer && px.timer.id;
+    pxSet(null);
+    if (id) api(`/api/pitexit?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+  }
+  async function loadPitExit() {
+    let r;
+    try {
+      const t0 = Date.now();
+      r = await api('/api/pitexit');
+      px.offset = r.now - (t0 + Date.now()) / 2;
+    } catch { return; }
+    const t = r.timer;
+    if (!t) {
+      // Keep a countdown started here that never reached the server (no connection at the time).
+      if (px.timer && !(px.timer.local && !px.timer.synced)) pxSet(null);
+      return;
+    }
+    if (px.timer && px.timer.id === t.id) {
+      if (!px.timer.local) px.timer.endsAt = t.endsAt - px.offset; // the tablet that started it keeps its own clock
+      return;
+    }
+    pxSet({ id: t.id, endsAt: t.endsAt - px.offset, durationMs: t.durationMs, local: false, synced: true });
+  }
+  async function keepAwake(on) {
+    try {
+      if (on && !px.wake && navigator.wakeLock) { px.wake = await navigator.wakeLock.request('screen'); px.wake.addEventListener('release', () => { px.wake = null; }); }
+      if (!on && px.wake) { await px.wake.release(); px.wake = null; }
+    } catch { /* not supported, or the tablet refused */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && px.timer) keepAwake(true); });
+
+  function renderPitExit(main) {
+    const phase = pxPhase();
+    document.body.dataset.px = st.view === 'pitexit' ? phase : '';
+    if (st.view !== 'pitexit') return;
+    const r = pxRemaining();
+    const confirming = Date.now() < px.confirmUntil;
+    const offline = px.timer && px.timer.local && !px.timer.synced;
+    const key = `${phase}|${confirming}|${offline}`;
+    if (main.dataset.pxKey !== key || !main.querySelector('.px')) {
+      main.dataset.pxKey = key;
+      main.className = 'tv-main v-pitexit';
+      if (phase === 'idle') {
+        main.innerHTML = `<div class="px px-idle">
+          <div class="sf-label"><span>Pit exit</span></div>
+          <div class="px-starts">${[1, 2, 3].map((n) => `<button type="button" class="px-start" data-min="${n}"><b>${n}</b><span>min</span></button>`).join('')}</div>
+          <div class="sf-sub">Orange at 10 s · green at 3 s · white at 0</div>
+        </div>`;
+        PV.fitText(main.querySelector('.sf-label'), 0.92, 0.78);
+        return;
+      }
+      if (phase === 'done') {
+        main.innerHTML = `<div class="px px-done"><button type="button" class="px-reset">Reset</button></div>`;
+        return;
+      }
+      const label = { count: 'Pit exit in', ready: 'Get ready', go: 'Go' }[phase];
+      const btn = confirming ? 'Tap again to cancel' : 'Cancel';
+      main.innerHTML = `<div class="px px-run">
+        <div class="sf-label"><span>${label}</span></div>
+        <div class="sf-value"><span></span></div>
+        <div class="px-foot">
+          <span class="px-note">${offline ? 'Only on this tablet (no connection)' : ''}</span>
+          <button type="button" class="px-cancel${confirming ? ' confirm' : ''}">${btn}</button>
+        </div>
+      </div>`;
+      PV.fitText(main.querySelector('.sf-label'), 0.92, 0.78);
+    }
+    if (phase === 'idle' || phase === 'done') return;
+    const secs = Math.max(0, Math.ceil(r / 1000));
+    const text = phase === 'count' ? PV.mmss(secs * 1000) : String(secs);
+    const box = main.querySelector('.sf-value'), span = box.firstChild;
+    if (span.textContent !== text) { span.textContent = text; PV.fitText(box, 0.96, 0.98); }
+  }
+  // Ticks fast enough that the colour changes land on the second.
+  setInterval(() => {
+    if (px.timer && pxRemaining() < -PX_DONE_MAX_MS) return pxSet(null);
+    if (st.view === 'pitexit') renderPitExit($('#tvMain'));
+  }, 100);
+  $('#tvMain').addEventListener('click', (e) => {
+    const s = e.target.closest('.px-start');
+    if (s) return pxStart(+s.dataset.min);
+    if (e.target.closest('.px-reset')) return pxCancel(); // the countdown is over: one tap is enough
+    if (!e.target.closest('.px-cancel')) return;
+    if (Date.now() < px.confirmUntil) return pxCancel();
+    px.confirmUntil = Date.now() + 3000; // a stray tap by the driver must not stop the countdown
+    renderPitExit($('#tvMain'));
+  });
+
   // ---------- render ----------
   function render() {
     applyTheme();
     markTab();
     syncUrl();
     const main = $('#tvMain');
+    renderPitExit(main); // also clears the full-screen colour on other boards
+    if (st.view === 'pitexit') return;
+    delete main.dataset.pxKey;
     if (!st.data || !st.model) {
       main.innerHTML = `<div class="tv-empty">${st.id ? 'Loading…' : 'No live timing session yet. Start one on the <a href="/timing.html">live timing page</a>.'}</div>`;
       return;
@@ -119,17 +253,11 @@
       return;
     }
     if (st.view === 'overview') PV.overview(main, m, clockNow);
-    else if (st.view === 'track') {
-      main.innerHTML = `<div class="sf"><div class="sf-label"><span>On track</span></div><div class="sf-value"></div></div>`;
-      PV.fitText(main.querySelector('.sf-label'), 0.92, 0.78);
-      const box = main.querySelector('.sf-value'), size = Math.min(box.clientWidth, box.clientHeight);
-      box.innerHTML = `<div class="tv-track" style="width:${size}px;height:${size}px"></div>`;
-      PV.ring(box.firstChild, m, { size: 360, key: 'tv-track', clock: clockNow });
-    } else PV.statView(main, m, st.view);
+    else PV.statView(main, m, st.view);
   }
 
-  // Times tick every second; the ring animates on its own.
-  setInterval(() => { if (st.data && st.model && st.view !== 'track') render(); }, 1000);
+  // Times tick every second (the pit exit board has its own faster tick).
+  setInterval(() => { if (st.data && st.model && st.view !== 'pitexit') render(); }, 1000);
   setInterval(applyTheme, 60000);
 
   // ---------- controls ----------
@@ -190,13 +318,15 @@
   });
 
   let rt;
-  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
-  document.addEventListener('fullscreenchange', () => setTimeout(render, 150));
+  const refit = () => { delete $('#tvMain').dataset.pxKey; render(); }; // rebuild so text is re-sized
+  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(refit, 150); });
+  document.addEventListener('fullscreenchange', () => setTimeout(refit, 150));
 
   applyTheme();
   showDock(true); // shown on first open so it's clear where the boards are
   loadSessions().then(connectStream);
   loadStrategy();
+  loadPitExit();
   setInterval(() => loadData(), 5000); // safety net if the event stream drops
   setInterval(loadStrategy, 30000);
 })();

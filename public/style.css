@@ -461,3 +461,41 @@ body.dock-open .tv-dock { transform: none; }
 .tag.good { color: var(--good); border-color: currentColor; background: transparent; }
 input.pittime { width: 64px; height: 28px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; text-align: center; }
 @media (max-width: 900px) { .pex { grid-template-columns: 1fr; } }
+
+/* ---------- pit exit countdown (pit board) ---------- */
+.px { height: 100%; display: flex; flex-direction: column; }
+.px-starts { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.4vw; padding: 2vh 0; }
+.px-start {
+  min-height: 0; border: 3px solid var(--border); border-radius: 28px; background: var(--surface-2); color: var(--text);
+  font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vh;
+}
+.px-start b { font-size: clamp(80px, 30vh, 340px); font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
+.px-start span { font-size: clamp(22px, 5vh, 56px); font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: .08em; }
+.px-start:active { transform: scale(.98); background: var(--text); color: var(--bg); }
+.px-start:active span { color: var(--bg); }
+@media (orientation: portrait) {
+  .px-starts { grid-template-columns: 1fr; }
+  .px-start { flex-direction: row; gap: 3vw; }
+  .px-start b { font-size: clamp(64px, 15vh, 220px); }
+}
+.px-foot { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.px-note { font-size: clamp(14px, 2.2vh, 22px); font-weight: 700; color: var(--text-2); }
+.px-cancel {
+  min-height: 56px; padding: 0 24px; border-radius: 14px; border: 2px solid var(--border); background: transparent;
+  color: var(--text-2); font: inherit; font-size: clamp(16px, 2.4vh, 24px); font-weight: 700; cursor: pointer;
+}
+.px-cancel.confirm { border-color: var(--bad); color: var(--bad); }
+/* The whole screen is the signal: orange from 10 s, green from 3 s, white at zero. Black text, day or night. */
+body.tvp[data-px="ready"], body.tvp[data-px="go"], body.tvp[data-px="done"] {
+  --surface-2: rgba(0,0,0,.08); --border: rgba(0,0,0,.4); --text: #000; --text-2: rgba(0,0,0,.75); --bad: #000;
+}
+body.tvp[data-px="ready"] { background: #ff8c00; }
+body.tvp[data-px="go"] { background: #00d150; }
+body.tvp[data-px="done"] { background: #fff; }
+.px-done { justify-content: flex-end; align-items: center; padding-bottom: 2vh; }
+.px-reset {
+  min-height: 88px; min-width: min(360px, 80vw); padding: 0 40px; border-radius: 20px; border: 3px solid #000;
+  background: #fff; color: #000; font: inherit; font-size: clamp(24px, 4vh, 40px); font-weight: 800;
+  text-transform: uppercase; letter-spacing: .08em; cursor: pointer;
+}
+.px-reset:active { background: #000; color: #fff; }

@@ -79,8 +79,15 @@ A big-number board for a tablet or screen the manager shows to the driver. Open 
 - **Overview**: position, race time, gap to the teams just ahead and behind on net (and whether we are gaining),
   last lap, stint time and the latest alert, with a small ring.
 - One number filling the screen, under a big banner naming it so the driver knows what they are reading:
-  **Position**, **Last lap**, **Pace**, **Gap ahead**, **Gap behind**, **Stint time**, **Race time**, plus **On track**
-  (the ring on its own). Details such as the rival's kart number go on the line under the number.
+  **Position**, **Last lap**, **Pace**, **Gap ahead**, **Gap behind**, **Stint time**, **Race time**.
+  Details such as the rival's kart number go on the line under the number.
+- **Pit exit**: a countdown that tells the driver when to leave the pits. Tap **1**, **2** or **3** min. The board
+  counts down (`1:59`), turns the **whole screen orange** with *Get ready* and the seconds at 10 s, **green** with
+  *Go* and the last seconds (3, 2, 1) at 3 s, and **plain white** at zero. The white screen stays until someone taps
+  **Reset** (it clears itself after 10 minutes if forgotten). **Cancel** during the countdown needs two taps, so a
+  stray tap by the driver can't stop it. Any other pit board open at the time shows the same countdown and switches
+  to it by itself, then goes back to the board it was on after Reset. The countdown runs on the tablet, so it keeps going if the
+  connection drops (it then says *Only on this tablet*). The screen is kept awake while it runs.
 - **Pace** ("vs best pace"): how many seconds a lap our average is off the quickest kart's, both over each kart's last
   5 clean laps (pit and slow laps left out), e.g. `+0.24`, with who is quickest and where we rank. Shows `BEST` in
   green when we are the quickest, with the gap back to the next kart.
@@ -96,7 +103,7 @@ A big-number board for a tablet or screen the manager shows to the driver. Open 
   (Safari has no full screen button). Set the tablet's Auto-Lock to Never so it stays on. The tablet remembers the
   last board, kart and theme.
 - The address bar keeps the choice, so each board can be bookmarked, e.g. `/tv?view=lastlap&kart=12&theme=night`.
-  Parameters: `view` (`overview`, `position`, `lastlap`, `pace`, `ahead`, `behind`, `stint`, `race`, `track`), `kart`,
+  Parameters: `view` (`overview`, `position`, `lastlap`, `pace`, `ahead`, `behind`, `stint`, `race`, `pitexit`), `kart`,
   `session`, `theme` (`day`, `night`, `auto`).
 
 **Pit-adjusted** gaps and the **Net** column charge each extra stop at the field's median time lost per stop

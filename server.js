@@ -33,6 +33,22 @@ const trackers = new Map();
 const sseClients = new Set();
 let browser;
 
+// Pit exit countdown for the pit board. Shared so every pit board shows the same timer.
+// Kept in memory only: it lasts a few minutes. The tablet that starts it runs it locally too,
+// so the countdown still works if the connection drops.
+// At zero the boards go white until someone taps Reset; this only clears one that was forgotten.
+const PIT_EXIT_LINGER_MS = 10 * 60000;
+const PIT_EXIT_MAX_MS = 10 * 60000;
+let pitExit = null; // { id, durationMs, startedAt, endsAt } in server time
+function currentPitExit() {
+  if (pitExit && Date.now() > pitExit.endsAt + PIT_EXIT_LINGER_MS) pitExit = null;
+  return pitExit;
+}
+function broadcastPitExit() {
+  const msg = `event: pitexit\ndata: ${JSON.stringify({ timer: currentPitExit(), now: Date.now() })}\n\n`;
+  for (const res of sseClients) res.write(msg);
+}
+
 function notify(t) {
   const msg = `data: ${JSON.stringify({ id: t.id, version: t.state.version, status: t.state.status })}\n\n`;
   for (const res of sseClients) res.write(msg);
@@ -132,6 +148,25 @@ async function handle(req, res) {
       if (!body || typeof body.state !== 'object') return json(res, 400, { error: 'Missing state' });
       saveStrategy(body);
       return json(res, 200, { ok: true, rev: strategy.rev });
+    }
+  }
+
+  if (parts[1] === 'pitexit') {
+    if (req.method === 'GET') return json(res, 200, { timer: currentPitExit(), now: Date.now() });
+    if (req.method === 'PUT') {
+      const body = await readBody(req);
+      const durationMs = Math.round(+body.durationMs);
+      if (!(durationMs > 0 && durationMs <= PIT_EXIT_MAX_MS)) return json(res, 400, { error: 'durationMs must be between 0 and 10 minutes' });
+      const now = Date.now();
+      pitExit = { id: String(body.id || now).slice(0, 40), durationMs, startedAt: now, endsAt: now + durationMs };
+      broadcastPitExit();
+      return json(res, 200, { timer: pitExit, now });
+    }
+    if (req.method === 'DELETE') {
+      const id = u.searchParams.get('id');
+      if (pitExit && (!id || id === pitExit.id)) pitExit = null;
+      broadcastPitExit();
+      return json(res, 200, { timer: currentPitExit(), now: Date.now() });
     }
   }
 
